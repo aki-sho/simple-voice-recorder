@@ -1,10 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
+    io::Write,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
-use tauri::{State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+mod recordings;
+use recordings::{PlaybackStore, RecordingStore};
 
 const DISPLAY_NAME: &str = "Simple Voice Recorder";
 const PORTABLE_DATA_DIRECTORY: &str = "Simple-Voice-Recorder-PortableData";
@@ -96,8 +100,16 @@ fn read_settings(paths: &AppPaths) -> Result<Settings, String> {
 fn write_settings(paths: &AppPaths, settings: &Settings) -> Result<(), String> {
     let text = serde_json::to_string_pretty(settings)
         .map_err(|error| format!("設定を変換できませんでした: {error}"))?;
-    fs::write(paths.settings_file(), text)
-        .map_err(|error| format!("設定を保存できませんでした: {error}"))
+    let mut staged = tempfile::NamedTempFile::new_in(&paths.root)
+        .map_err(|error| format!("設定の一時ファイルを作成できませんでした: {error}"))?;
+    staged
+        .write_all(text.as_bytes())
+        .and_then(|_| staged.as_file().sync_all())
+        .map_err(|error| format!("設定を保存できませんでした: {error}"))?;
+    staged
+        .persist(paths.settings_file())
+        .map_err(|error| format!("設定を確定できませんでした: {}", error.error))?;
+    Ok(())
 }
 
 fn configured_folder(paths: &AppPaths) -> Result<PathBuf, String> {
@@ -117,18 +129,6 @@ fn configured_folder(paths: &AppPaths) -> Result<PathBuf, String> {
         );
     }
     Ok(path)
-}
-
-fn safe_recording_path(folder: &Path, file_name: &str) -> Result<PathBuf, String> {
-    let candidate = Path::new(file_name);
-    let extension = candidate.extension().and_then(|value| value.to_str());
-    let is_recording = candidate.components().count() == 1
-        && matches!(extension, Some("webm") | Some("mp3"))
-        && !file_name.is_empty();
-    if !is_recording {
-        return Err("録音ファイル名が正しくありません。".to_string());
-    }
-    Ok(folder.join(candidate))
 }
 
 #[tauri::command]
@@ -175,17 +175,88 @@ fn choose_save_folder(paths: State<'_, AppPaths>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-fn save_recording(
+fn begin_recording(
     paths: State<'_, AppPaths>,
-    file_name: String,
-    data: Vec<u8>,
+    recordings: State<'_, RecordingStore>,
+    format: String,
+) -> Result<u32, String> {
+    recordings.begin(&paths.root, &format)
+}
+
+#[tauri::command]
+async fn append_recording(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<(), String> {
-    if data.is_empty() {
-        return Err("録音データが空のため保存できませんでした。".to_string());
+    let number = |name: &str| -> Result<u64, String> {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| "録音転送の指定が正しくありません。".into())
+    };
+    let id = u32::try_from(number("x-recording-id")?).map_err(|_| "録音IDが正しくありません。")?;
+    let offset = number("x-recording-offset")?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("録音データはバイナリで転送してください。".into());
+    };
+    if data.is_empty() || data.len() > recordings::MAX_CHUNK_BYTES {
+        return Err("録音データの転送サイズが正しくありません。".into());
     }
+    let data = data.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<RecordingStore>().append(id, offset, &data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn seal_recording(app: tauri::AppHandle, id: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<RecordingStore>().seal(id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_recording(
+    app: tauri::AppHandle,
+    id: u32,
+    file_name: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths = app.state::<AppPaths>();
+        let folder = configured_folder(&paths)?;
+        app.state::<RecordingStore>().save(id, &folder, &file_name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn discard_recording(recordings: State<'_, RecordingStore>, id: u32) -> Result<(), String> {
+    recordings.discard(id)
+}
+
+#[tauri::command]
+fn open_recording(
+    paths: State<'_, AppPaths>,
+    playback: State<'_, PlaybackStore>,
+    file_name: String,
+) -> Result<u32, String> {
     let folder = configured_folder(&paths)?;
-    let path = safe_recording_path(&folder, &file_name)?;
-    fs::write(path, data).map_err(|error| format!("録音ファイルを保存できませんでした: {error}"))
+    playback.open(&folder, &file_name)
+}
+
+#[tauri::command]
+fn close_recording(playback: State<'_, PlaybackStore>) {
+    playback.close();
+}
+
+#[tauri::command]
+fn close_app(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.destroy().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -198,7 +269,12 @@ fn list_recordings(paths: State<'_, AppPaths>) -> Result<Vec<RecordingFile>, Str
     for entry in entries.flatten() {
         let path = entry.path();
         let extension = path.extension().and_then(|value| value.to_str());
-        if !path.is_file() || !matches!(extension, Some("webm") | Some("mp3")) {
+        if !entry
+            .file_type()
+            .map(|kind| kind.is_file())
+            .unwrap_or(false)
+            || !matches!(extension, Some("webm") | Some("mp3"))
+        {
             continue;
         }
         let Ok(metadata) = entry.metadata() else {
@@ -222,16 +298,9 @@ fn list_recordings(paths: State<'_, AppPaths>) -> Result<Vec<RecordingFile>, Str
 }
 
 #[tauri::command]
-fn load_recording(paths: State<'_, AppPaths>, file_name: String) -> Result<Vec<u8>, String> {
-    let folder = configured_folder(&paths)?;
-    let path = safe_recording_path(&folder, &file_name)?;
-    fs::read(path).map_err(|error| format!("録音ファイルを読み込めませんでした: {error}"))
-}
-
-#[tauri::command]
 fn delete_recording(paths: State<'_, AppPaths>, file_name: String) -> Result<(), String> {
     let folder = configured_folder(&paths)?;
-    let path = safe_recording_path(&folder, &file_name)?;
+    let path = recordings::existing_recording(&folder, &file_name)?;
     if !path.exists() {
         return Err("削除する録音ファイルが見つかりません。".to_string());
     }
@@ -248,6 +317,22 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(paths)
+        .manage(RecordingStore::default())
+        .manage(PlaybackStore::default())
+        .register_asynchronous_uri_scheme_protocol("recording", |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(app.state::<PlaybackStore>().respond(&request));
+            });
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<RecordingStore>().has_pending() {
+                    api.prevent_close();
+                    let _ = window.emit("confirm-close", ());
+                }
+            }
+        })
         .setup(move |app| {
             let mut window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -270,10 +355,16 @@ pub fn run() {
             get_default_format,
             set_default_format,
             choose_save_folder,
+            begin_recording,
+            append_recording,
+            seal_recording,
             save_recording,
+            discard_recording,
             list_recordings,
-            load_recording,
-            delete_recording
+            open_recording,
+            close_recording,
+            delete_recording,
+            close_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Simple Voice Recorder");

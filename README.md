@@ -1,4 +1,6 @@
 <p align="center">
+
+> 最新バージョン: 1.0.1（2026-10-31）。ローカルの未公開変更を反映し、ソースと配布物を揃えた同期リリースです。
   <img src="src-tauri/icons/128x128@2x.png" width="128" alt="Simple Voice Recorder icon">
 </p>
 
@@ -9,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.0.0-2563eb" alt="Version v1.0.0">
+  <img src="https://img.shields.io/badge/version-v1.0.1-2563eb" alt="Version v1.0.1">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?logo=windows11&logoColor=white" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/Tauri-2.x-24c8db?logo=tauri&logoColor=white" alt="Tauri 2.x">
   <img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT License">
@@ -33,15 +35,15 @@ Simple Voice Recorderは、TauriとHTML/CSS/JavaScriptで作られたWindows向�
 軽量ボイスレコーダーです。録音、保存、再生、削除をオフラインで行えます。
 常駐処理、スタートアップ登録、レジストリ利用は行いません。
 
-現在のバージョン: `1.0.0`
+現在のバージョン: `1.0.1`
 
 ## ダウンロード
 
 | 用途 | ファイル |
 | --- | --- |
-| 通常インストール（おすすめ） | [`Simple-Voice-Recorder-Setup-1.0.0.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Setup-1.0.0.exe) |
-| インストール不要 | [`Simple-Voice-Recorder-Portable-1.0.0.zip`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.0.zip) |
-| 単体ポータブルEXE | [`Simple-Voice-Recorder-Portable-1.0.0.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.0.exe) |
+| 通常インストール（おすすめ） | [`Simple-Voice-Recorder-Setup-1.0.1.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Setup-1.0.1.exe) |
+| インストール不要 | [`Simple-Voice-Recorder-Portable-1.0.1.zip`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.1.zip) |
+| 単体ポータブルEXE | [`Simple-Voice-Recorder-Portable-1.0.1.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.1.exe) |
 
 初めて使う場合はインストール版、USBメモリや任意のフォルダから使う場合は
 ポータブルZIPを選んでください。各ファイルのSHA-256はReleaseに添付しています。
@@ -58,6 +60,9 @@ Simple Voice Recorderは、TauriとHTML/CSS/JavaScriptで作られたWindows向�
 - 再生、一時停止、停止、再生位置変更
 - 確認ダイアログ付きの録音ファイル削除
 - 保存先消失時、マイク拒否時、マイク未接続時のエラー表示
+- 保存失敗時の録音保持と再保存・明示的な破棄
+- 録音データの分割一時保存と、再生時の範囲読み込み
+- 同名ファイルの上書き防止と、書き込み完了後のファイル確定
 
 ## 対応する音声形式
 
@@ -67,8 +72,8 @@ Simple Voice Recorderは、TauriとHTML/CSS/JavaScriptで作られたWindows向�
 ファイル名の例:
 
 ```text
-recording_2026-06-13_153000.webm
-recording_2026-06-13_153000.mp3
+recording_2026-06-13_153000_123.webm
+recording_2026-06-13_153000_123.mp3
 ```
 
 ## 録音ファイルの保存場所
@@ -76,6 +81,16 @@ recording_2026-06-13_153000.mp3
 録音ファイルは、アプリの「保存先を選択」でユーザーが指定したフォルダへ
 保存されます。保存先が未設定の場合は、録音停止時にフォルダ選択画面を
 表示します。
+
+保存に失敗した場合やフォルダ選択をキャンセルした場合は、録音を保持します。
+保存先や空き容量を確認して「再保存」を押してください。未保存の録音がある間は
+次の録音を開始できません。「録音を破棄」で削除することもできます。
+同名ファイルが存在する場合は連番を付け、既存ファイルを上書きしません。
+
+録音中は設定フォルダ内の一時ファイルへ分割して書き込みます。
+録音1件の上限は1 GiBです。一時保存の待機量が8 MiBに達した場合も、
+録音を停止して保存を試みます。保存時は一時保存先と保存先の両方に
+録音サイズ分の空き容量が必要です。
 
 ## 設定とデータの保存場所
 
@@ -123,6 +138,13 @@ WebView2がない場合にEvergreen Bootstrapperをダウンロードできま�
 ```powershell
 npm install
 npm run dev
+```
+
+回帰テスト:
+
+```powershell
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
 ポータブルモードの設定場所を確認する場合:
@@ -173,19 +195,19 @@ npm run verify:release
 
 ```text
 dist\
-├─ Simple-Voice-Recorder-Setup-1.0.0.exe
-├─ Simple-Voice-Recorder-Setup-1.0.0.exe.sha256
-├─ Simple-Voice-Recorder-Portable-1.0.0.exe
-├─ Simple-Voice-Recorder-Portable-1.0.0.exe.sha256
-├─ Simple-Voice-Recorder-Portable-1.0.0.zip
-└─ Simple-Voice-Recorder-Portable-1.0.0.zip.sha256
+├─ Simple-Voice-Recorder-Setup-1.0.1.exe
+├─ Simple-Voice-Recorder-Setup-1.0.1.exe.sha256
+├─ Simple-Voice-Recorder-Portable-1.0.1.exe
+├─ Simple-Voice-Recorder-Portable-1.0.1.exe.sha256
+├─ Simple-Voice-Recorder-Portable-1.0.1.zip
+└─ Simple-Voice-Recorder-Portable-1.0.1.zip.sha256
 ```
 
 ポータブルZIPの内容:
 
 ```text
 Simple-Voice-Recorder-Portable-1.0.0\
-├─ Simple-Voice-Recorder-Portable-1.0.0.exe
+├─ Simple-Voice-Recorder-Portable-1.0.1.exe
 └─ README.txt
 ```
 
@@ -197,7 +219,8 @@ Releaseタグは`v1.0.0`です。リリース本文は
 
 - マイク利用時にWindowsの許可確認が表示される場合があります。
 - Windowsのマイク設定でデスクトップアプリの利用が無効の場合は録音できません。
-- 録音中にアプリを終了すると、その録音は保存されません。
+- 録音中・未保存の録音がある状態で終了しようとすると確認を表示します。
+  保存せずに終了した場合や異常終了した場合、その録音の復元には対応していません。
 - 保存先フォルダを移動または削除した場合は、保存先を選び直してください。
 - ポータブル版は書き込み可能なフォルダへ置いてください。
 - コード署名は含まれていないため、SmartScreenの警告が出る場合があります。

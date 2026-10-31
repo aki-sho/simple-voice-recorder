@@ -7,6 +7,9 @@ const elements = {
   formatHint: document.querySelector("#format-hint"),
   startButton: document.querySelector("#start-button"),
   stopButton: document.querySelector("#stop-button"),
+  pendingActions: document.querySelector("#pending-actions"),
+  retrySaveButton: document.querySelector("#retry-save-button"),
+  discardButton: document.querySelector("#discard-button"),
   recordingStatus: document.querySelector("#recording-status"),
   recordingTime: document.querySelector("#recording-time"),
   recordingState: document.querySelector(".recording-state"),
@@ -28,9 +31,9 @@ let saveFolder = null;
 let defaultFormat = "webm";
 let mediaRecorder = null;
 let mediaStream = null;
-let recordedChunks = [];
 let recordingFormat = "webm";
-let recordingActive = false;
+let recordingState = "idle";
+let recordingSession = null;
 let audioContext = null;
 let audioSource = null;
 let audioProcessor = null;
@@ -41,6 +44,13 @@ let recordingStartedAt = 0;
 let recordingTimer = null;
 let currentAudioUrl = null;
 let selectedFileName = null;
+let playbackRequest = 0;
+
+const TRANSFER_BYTES = 256 * 1024;
+const MAX_RECORDING_BYTES = 1024 * 1024 * 1024;
+const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
+const MP3_BATCH_BYTES = 16 * 1024;
+let mp3BufferedBytes = 0;
 
 function showMessage(text, isError = false) {
   elements.message.textContent = text;
@@ -88,17 +98,21 @@ function createRecordingFileName(format) {
   const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
     .map((value) => String(value).padStart(2, "0"))
     .join("");
-  return `recording_${date}_${time}.${format}`;
+  return `recording_${date}_${time}_${String(now.getMilliseconds()).padStart(3, "0")}.${format}`;
 }
 
-function setRecordingUi(isRecording) {
-  recordingActive = isRecording;
-  elements.startButton.disabled = isRecording;
-  elements.stopButton.disabled = !isRecording;
-  elements.chooseFolderButton.disabled = isRecording;
-  elements.saveFormat.disabled = isRecording;
-  elements.recordingState.classList.toggle("active", isRecording);
-  elements.recordingStatus.textContent = isRecording ? "録音中" : "待機中";
+function setRecordingState(state) {
+  recordingState = state;
+  elements.startButton.disabled = state !== "idle";
+  elements.stopButton.disabled = state !== "recording";
+  elements.chooseFolderButton.disabled = !["idle", "pending"].includes(state);
+  elements.saveFormat.disabled = state !== "idle";
+  elements.pendingActions.hidden = state !== "pending";
+  elements.recordingState.classList.toggle("active", state === "recording");
+  elements.recordingStatus.textContent = {
+    idle: "待機中", starting: "マイクを準備中...", recording: "録音中",
+    stopping: "録音を停止中...", saving: "保存中...", pending: "未保存の録音があります",
+  }[state];
 }
 
 function updateFormatHint() {
@@ -128,19 +142,68 @@ function releaseMicrophone() {
     mediaStream.getTracks().forEach((track) => track.stop());
   }
   mediaStream = null;
-  mediaRecorder = null;
   if (audioProcessor) {
     audioProcessor.onaudioprocess = null;
     audioProcessor.disconnect();
   }
   audioSource?.disconnect();
   silentGain?.disconnect();
-  audioContext?.close();
+  audioContext?.close().catch(() => {});
   audioProcessor = null;
   audioSource = null;
   silentGain = null;
   audioContext = null;
   mp3Encoder = null;
+}
+
+function uploadChunks(session) {
+  if (session.uploadPromise) return session.uploadPromise;
+  session.uploadPromise = (async () => {
+    while (session.chunks.length) {
+      const chunk = session.chunks[0];
+      const end = Math.min(chunk.position + TRANSFER_BYTES, chunk.blob.size);
+      const data = await chunk.blob.slice(chunk.position, end).arrayBuffer();
+      await invoke("append_recording", data, { headers: {
+        "x-recording-id": String(session.id),
+        "x-recording-offset": String(session.uploadedBytes),
+      } });
+      const size = end - chunk.position;
+      session.uploadedBytes += size;
+      session.queuedBytes -= size;
+      chunk.position = end;
+      if (end === chunk.blob.size) session.chunks.shift();
+    }
+  })().catch((error) => {
+    session.uploadError = error;
+    if (recordingState === "recording") stopRecording();
+  }).finally(() => { session.uploadPromise = null; });
+  return session.uploadPromise;
+}
+
+function queueRecordingChunk(blob) {
+  const session = recordingSession;
+  if (!session || !blob.size) return;
+  if (session.totalBytes + blob.size > MAX_RECORDING_BYTES) {
+    session.warning = "録音の容量上限（1 GiB）に達しました。上限を超えた音声は保存に含まれません。";
+    stopRecording();
+    return;
+  }
+  session.chunks.push({ blob, position: 0 });
+  session.totalBytes += blob.size;
+  session.queuedBytes += blob.size;
+  if (!session.uploadError) void uploadChunks(session);
+  if (session.queuedBytes >= MAX_QUEUED_BYTES || session.totalBytes >= MAX_RECORDING_BYTES - MAX_QUEUED_BYTES) {
+    session.warning = "録音の容量または一時保存の待機量が上限に達したため、録音を停止しました。";
+    stopRecording();
+  }
+}
+
+function flushMp3Batch() {
+  if (!mp3BufferedBytes) return;
+  const blob = new Blob(mp3Chunks, { type: "audio/mpeg" });
+  mp3Chunks = [];
+  mp3BufferedBytes = 0;
+  queueRecordingChunk(blob);
 }
 
 function floatToInt16(samples) {
@@ -164,18 +227,29 @@ function startMp3Encoder(stream) {
   silentGain.gain.value = 0;
   mp3Encoder = new window.lamejs.Mp3Encoder(1, audioContext.sampleRate, 128);
   mp3Chunks = [];
+  mp3BufferedBytes = 0;
 
   audioProcessor.onaudioprocess = (event) => {
-    const input = event.inputBuffer;
-    const mono = new Float32Array(input.length);
-    for (let channel = 0; channel < input.numberOfChannels; channel += 1) {
-      const channelData = input.getChannelData(channel);
-      for (let index = 0; index < channelData.length; index += 1) {
-        mono[index] += channelData[index] / input.numberOfChannels;
+    if (recordingState !== "recording") return;
+    try {
+      const input = event.inputBuffer;
+      const mono = new Float32Array(input.length);
+      for (let channel = 0; channel < input.numberOfChannels; channel += 1) {
+        const channelData = input.getChannelData(channel);
+        for (let index = 0; index < channelData.length; index += 1) {
+          mono[index] += channelData[index] / input.numberOfChannels;
+        }
       }
+      const encoded = mp3Encoder.encodeBuffer(floatToInt16(mono));
+      if (encoded.length > 0) {
+        mp3Chunks.push(new Uint8Array(encoded));
+        mp3BufferedBytes += encoded.length;
+        if (mp3BufferedBytes >= MP3_BATCH_BYTES) flushMp3Batch();
+      }
+    } catch (error) {
+      recordingSession.warning = `MP3の変換を中断しました: ${errorText(error)}`;
+      stopRecording();
     }
-    const encoded = mp3Encoder.encodeBuffer(floatToInt16(mono));
-    if (encoded.length > 0) mp3Chunks.push(new Uint8Array(encoded));
   };
 
   audioSource.connect(audioProcessor);
@@ -188,6 +262,8 @@ async function chooseSaveFolder() {
   try {
     const selected = await invoke("choose_save_folder");
     if (selected) {
+      resetPlayer();
+      await invoke("close_recording");
       saveFolder = selected;
       updateFolderDisplay();
       showMessage("保存先フォルダを設定しました。");
@@ -201,16 +277,34 @@ async function chooseSaveFolder() {
 }
 
 async function startRecording() {
+  if (recordingState !== "idle") return;
+  // Lock before any asynchronous work, including the permission prompt.
+  setRecordingState("starting");
   hideMessage();
 
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+  if (!navigator.mediaDevices?.getUserMedia || (defaultFormat === "webm" && typeof MediaRecorder === "undefined")) {
     showMessage("この環境ではマイク録音機能を利用できません。WindowsとWebView2を更新してください。", true);
+    setRecordingState("idle");
     return;
   }
 
   try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     recordingFormat = defaultFormat;
+    const id = await invoke("begin_recording", { format: recordingFormat });
+    recordingSession = {
+      id, format: recordingFormat, fileName: createRecordingFileName(recordingFormat),
+      chunks: [], queuedBytes: 0, totalBytes: 0, uploadedBytes: 0,
+      uploadPromise: null, uploadError: null, sealed: false, warning: "",
+    };
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    for (const track of mediaStream.getTracks()) {
+      track.addEventListener("ended", () => {
+        if (recordingState === "recording") {
+          recordingSession.warning = "マイクの接続が切れたため、録音を停止しました。";
+          stopRecording();
+        }
+      }, { once: true });
+    }
     if (recordingFormat === "mp3") {
       startMp3Encoder(mediaStream);
     } else {
@@ -218,18 +312,33 @@ async function startRecording() {
       const options = MediaRecorder.isTypeSupported(preferredMimeType)
         ? { mimeType: preferredMimeType }
         : undefined;
-      recordedChunks = [];
       mediaRecorder = new MediaRecorder(mediaStream, options);
       mediaRecorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) recordedChunks.push(event.data);
+        queueRecordingChunk(event.data);
       });
-      mediaRecorder.addEventListener("stop", saveWebmRecording, { once: true });
+      mediaRecorder.addEventListener("stop", finishRecording, { once: true });
+      mediaRecorder.addEventListener("error", (event) => {
+        if (recordingSession) recordingSession.warning = `録音を中断しました: ${errorText(event.error || "マイクの録音エラー")}`;
+        stopRecording();
+      });
       mediaRecorder.start(1000);
     }
-    setRecordingUi(true);
+    setRecordingState("recording");
     startRecordingTimer();
   } catch (error) {
     releaseMicrophone();
+    mediaRecorder = null;
+    if (recordingSession) {
+      try {
+        await invoke("discard_recording", { id: recordingSession.id });
+        recordingSession = null;
+      } catch (discardError) {
+        setRecordingState("pending");
+        showMessage(`録音準備を中断しました。「録音を破棄」で一時データを削除してください: ${errorText(discardError)}`, true);
+        return;
+      }
+    }
+    setRecordingState("idle");
     const name = error?.name || "";
     if (name === "NotAllowedError" || name === "PermissionDeniedError") {
       showMessage("マイクへのアクセスが許可されませんでした。Windowsのマイク設定を確認してください。", true);
@@ -242,61 +351,96 @@ async function startRecording() {
 }
 
 function stopRecording() {
-  if (!recordingActive) return;
-  elements.stopButton.disabled = true;
-  elements.recordingStatus.textContent = "保存中...";
+  if (recordingState !== "recording") return;
+  setRecordingState("stopping");
   stopRecordingTimer();
   if (recordingFormat === "mp3") {
-    saveMp3Recording();
-  } else if (mediaRecorder?.state !== "inactive") {
-    mediaRecorder.stop();
-  }
-}
-
-async function saveWebmRecording() {
-  const mimeType = mediaRecorder?.mimeType || "audio/webm";
-  const blob = new Blob(recordedChunks, { type: mimeType });
-  await saveRecordingBytes(new Uint8Array(await blob.arrayBuffer()), "webm");
-}
-
-async function saveMp3Recording() {
-  try {
-    const finalChunk = mp3Encoder?.flush();
-    if (finalChunk?.length) mp3Chunks.push(new Uint8Array(finalChunk));
-    const blob = new Blob(mp3Chunks, { type: "audio/mpeg" });
-    await saveRecordingBytes(new Uint8Array(await blob.arrayBuffer()), "mp3");
-  } catch (error) {
-    showMessage(`MP3の作成に失敗しました: ${errorText(error)}`, true);
-  } finally {
-    mp3Chunks = [];
+    // Stop callbacks before flushing the encoder; no more audio may enter the queue.
+    if (audioProcessor) audioProcessor.onaudioprocess = null;
+    try {
+      const finalChunk = mp3Encoder?.flush();
+      if (finalChunk?.length) {
+        mp3Chunks.push(new Uint8Array(finalChunk));
+        mp3BufferedBytes += finalChunk.length;
+      }
+    } catch (error) {
+      recordingSession.warning = `MP3の末尾の変換に失敗しました: ${errorText(error)}`;
+    }
+    flushMp3Batch();
     releaseMicrophone();
-    setRecordingUi(false);
+    void finishRecording();
+  } else {
+    try {
+      if (mediaRecorder?.state !== "inactive") mediaRecorder.stop();
+    } catch (error) {
+      recordingSession.warning = `録音停止時にエラーが発生しました: ${errorText(error)}`;
+      void finishRecording();
+    } finally {
+      // Do not keep the microphone open during disk writes or folder selection.
+      releaseMicrophone();
+    }
   }
 }
 
-async function saveRecordingBytes(bytes, format) {
+async function finishRecording() {
+  if (!recordingSession || ["saving", "pending", "idle"].includes(recordingState)) return;
+  stopRecordingTimer();
+  releaseMicrophone();
+  mediaRecorder = null;
+  await savePendingRecording();
+}
+
+async function savePendingRecording() {
+  const session = recordingSession;
+  if (!session || recordingState === "saving") return;
+  setRecordingState("saving");
   try {
+    if (session.uploadPromise) await session.uploadPromise;
+    if (session.uploadError) throw session.uploadError;
+    await uploadChunks(session);
+    if (session.uploadError) throw session.uploadError;
+    if (!session.sealed) {
+      await invoke("seal_recording", { id: session.id });
+      session.sealed = true;
+    }
     if (!saveFolder) {
       showMessage("保存先が未設定です。録音ファイルの保存先を選択してください。", true);
       const selected = await chooseSaveFolder();
       if (!selected) {
-        showMessage("保存先が選択されなかったため、録音は保存されませんでした。", true);
+        setRecordingState("pending");
+        showMessage("録音を保持しています。保存先を選択し、「再保存」を押してください。", true);
         return;
       }
     }
 
-    const fileName = createRecordingFileName(format);
-    await invoke("save_recording", { fileName, data: Array.from(bytes) });
-    showMessage(`${fileName} を保存しました。`);
+    const fileName = await invoke("save_recording", { id: session.id, fileName: session.fileName });
+    recordingSession = null;
+    setRecordingState("idle");
+    showMessage(`${session.warning ? `${session.warning} ` : ""}${fileName} を保存しました。`, Boolean(session.warning));
     await refreshRecordings();
   } catch (error) {
+    setRecordingState("pending");
+    showMessage(`録音を保持しています。保存先や空き容量を確認して再保存してください: ${errorText(error)}`, true);
+  }
+}
+
+async function retrySaveRecording() {
+  if (recordingState !== "pending") return;
+  recordingSession.uploadError = null;
+  await savePendingRecording();
+}
+
+async function discardPendingRecording() {
+  if (recordingState !== "pending" || !window.confirm("未保存の録音を破棄しますか？\nこの操作は元に戻せません。")) return;
+  setRecordingState("saving");
+  try {
+    await invoke("discard_recording", { id: recordingSession.id });
+    recordingSession = null;
+    setRecordingState("idle");
+    showMessage("未保存の録音を破棄しました。");
+  } catch (error) {
+    setRecordingState("pending");
     showMessage(errorText(error), true);
-  } finally {
-    if (format === "webm") {
-      recordedChunks = [];
-      releaseMicrophone();
-      setRecordingUi(false);
-    }
   }
 }
 
@@ -353,10 +497,10 @@ async function refreshRecordings() {
 }
 
 function resetPlayer() {
+  playbackRequest += 1;
   elements.audioPlayer.pause();
   elements.audioPlayer.removeAttribute("src");
   elements.audioPlayer.load();
-  if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
   currentAudioUrl = null;
   selectedFileName = null;
   elements.selectedFile.textContent = "ファイルが選択されていません";
@@ -371,12 +515,12 @@ function resetPlayer() {
 
 async function selectRecording(fileName) {
   hideMessage();
+  const request = ++playbackRequest;
   try {
     elements.selectedFile.textContent = "読み込み中...";
-    const bytes = await invoke("load_recording", { fileName });
-    if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
-    const mimeType = fileName.toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "audio/webm";
-    currentAudioUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mimeType }));
+    const id = await invoke("open_recording", { fileName });
+    if (request !== playbackRequest) return;
+    currentAudioUrl = window.__TAURI__.core.convertFileSrc(String(id), "recording");
     selectedFileName = fileName;
     elements.audioPlayer.src = currentAudioUrl;
     elements.selectedFile.textContent = fileName;
@@ -386,6 +530,7 @@ async function selectRecording(fileName) {
     elements.seekBar.disabled = false;
     await refreshRecordings();
   } catch (error) {
+    if (request !== playbackRequest) return;
     resetPlayer();
     showMessage(errorText(error), true);
   }
@@ -396,8 +541,11 @@ async function deleteRecording(fileName) {
   if (!confirmed) return;
 
   try {
+    if (selectedFileName === fileName) {
+      resetPlayer();
+      await invoke("close_recording");
+    }
     await invoke("delete_recording", { fileName });
-    if (selectedFileName === fileName) resetPlayer();
     showMessage(`${fileName} を削除しました。`);
     await refreshRecordings();
   } catch (error) {
@@ -422,8 +570,10 @@ elements.saveFormat.addEventListener("change", async () => {
 });
 elements.startButton.addEventListener("click", startRecording);
 elements.stopButton.addEventListener("click", stopRecording);
+elements.retrySaveButton.addEventListener("click", retrySaveRecording);
+elements.discardButton.addEventListener("click", discardPendingRecording);
 elements.refreshButton.addEventListener("click", refreshRecordings);
-elements.playButton.addEventListener("click", () => elements.audioPlayer.play());
+elements.playButton.addEventListener("click", () => elements.audioPlayer.play().catch((error) => showMessage(`再生できませんでした: ${errorText(error)}`, true)));
 elements.pauseButton.addEventListener("click", () => elements.audioPlayer.pause());
 elements.playerStopButton.addEventListener("click", () => {
   elements.audioPlayer.pause();
@@ -448,7 +598,7 @@ elements.audioPlayer.addEventListener("ended", () => {
 });
 
 async function initialize() {
-  setRecordingUi(false);
+  setRecordingState("idle");
   if (!invoke) {
     showMessage("この画面はTauriアプリ内で実行してください。", true);
     elements.startButton.disabled = true;
@@ -456,6 +606,12 @@ async function initialize() {
     return;
   }
   try {
+    await window.__TAURI__.event.listen("confirm-close", async () => {
+      if (window.confirm("録音中または未保存の録音があります。\n保存せずに終了しますか？")) {
+        try { await invoke("close_app"); }
+        catch (error) { showMessage(errorText(error), true); }
+      }
+    });
     [saveFolder, defaultFormat] = await Promise.all([
       invoke("get_save_folder"),
       invoke("get_default_format"),

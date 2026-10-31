@@ -25,6 +25,13 @@ component remains subject to its own copyright and license terms.
 - License: Apache License 2.0 OR MIT License
 - Projects: https://github.com/serde-rs/serde and https://github.com/serde-rs/json
 
+### tempfile
+
+- Component: `tempfile`
+- Purpose: temporary recording storage and safe file persistence
+- License: Apache License 2.0 OR MIT License
+- Project: https://github.com/Stebalien/tempfile
+
 ## Audio encoding
 
 ### lamejs

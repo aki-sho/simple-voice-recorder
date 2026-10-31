@@ -156,6 +156,14 @@ select {
   gap: 10px;
 }
 
+.pending-actions {
+  margin-top: 12px;
+}
+
+.pending-actions .hint {
+  margin: 0 0 10px;
+}
+
 .button {
   min-height: 36px;
   padding: 7px 17px;

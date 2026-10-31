@@ -51,6 +51,13 @@
           <button id="start-button" class="button primary" type="button">録音開始</button>
           <button id="stop-button" class="button danger" type="button" disabled>録音停止</button>
         </div>
+        <div id="pending-actions" class="pending-actions" hidden>
+          <p class="hint">未保存の録音を保持しています。保存先を変更して再保存できます。</p>
+          <div class="button-row">
+            <button id="retry-save-button" class="button primary" type="button">再保存</button>
+            <button id="discard-button" class="button secondary" type="button">録音を破棄</button>
+          </div>
+        </div>
         <p id="format-hint" class="hint">録音停止後、WebM形式で自動保存されます。</p>
       </section>
 

@@ -23,3 +23,37 @@
 Thumbs.db
 .idea/
 .vscode/
+# Local release archives and transient outputs
+/release-history/
+/.github-sync*/
+/github-sync-distribution/
+/src-tauri/target-*/
+
+# Local credentials, environments and generated output
+/dist-web/
+/dist-unsigned/
+/dist-portable/
+/build/
+/.cache/
+/.tmp/
+/.release-staging/
+/.venv/
+/.verify-venv/
+/.runtime/
+/.source-backup/
+/outputs/
+/artifacts/
+/.dotnet/
+/.nuget/
+/.signing/
+**/__pycache__/
+*.pyc
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
