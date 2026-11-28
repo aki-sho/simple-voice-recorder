@@ -1,6 +1,6 @@
 [package]
 name = "simple-voice-recorder"
-version = "1.0.1"
+version = "1.0.2"
 description = "A lightweight portable voice recorder for Windows"
 authors = ["aki-sho"]
 edition = "2021"

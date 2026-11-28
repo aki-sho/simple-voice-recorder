@@ -1,6 +1,8 @@
 const invoke = window.__TAURI__?.core?.invoke;
 
 const elements = {
+  nightDesign: document.querySelector("#design-night"),
+  blueDesign: document.querySelector("#design-blue"),
   folderPath: document.querySelector("#folder-path"),
   chooseFolderButton: document.querySelector("#choose-folder-button"),
   saveFormat: document.querySelector("#save-format"),
@@ -13,6 +15,7 @@ const elements = {
   recordingStatus: document.querySelector("#recording-status"),
   recordingTime: document.querySelector("#recording-time"),
   recordingState: document.querySelector(".recording-state"),
+  waveform: document.querySelector("#recording-waveform"),
   message: document.querySelector("#message"),
   refreshButton: document.querySelector("#refresh-button"),
   recordingsEmpty: document.querySelector("#recordings-empty"),
@@ -42,6 +45,7 @@ let mp3Encoder = null;
 let mp3Chunks = [];
 let recordingStartedAt = 0;
 let recordingTimer = null;
+let stopWaveform = null;
 let currentAudioUrl = null;
 let selectedFileName = null;
 let playbackRequest = 0;
@@ -50,7 +54,26 @@ const TRANSFER_BYTES = 256 * 1024;
 const MAX_RECORDING_BYTES = 1024 * 1024 * 1024;
 const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
 const MP3_BATCH_BYTES = 16 * 1024;
+const DESIGN_KEY = "studio-design";
 let mp3BufferedBytes = 0;
+
+function applyDesign(design) {
+  const isBlue = design === "blue";
+  document.documentElement.dataset.design = isBlue ? "blue" : "night";
+  elements.nightDesign.setAttribute("aria-pressed", String(!isBlue));
+  elements.blueDesign.setAttribute("aria-pressed", String(isBlue));
+}
+
+function restoreDesign() {
+  let design = "night";
+  try { design = window.localStorage.getItem(DESIGN_KEY); } catch {}
+  applyDesign(design);
+}
+
+function setDesign(design) {
+  applyDesign(design);
+  try { window.localStorage.setItem(DESIGN_KEY, design); } catch {}
+}
 
 function showMessage(text, isError = false) {
   elements.message.textContent = text;
@@ -137,11 +160,74 @@ function stopRecordingTimer() {
   recordingTimer = null;
 }
 
+function startInputWaveform(stream) {
+  const canvas = elements.waveform;
+  const drawing = canvas.getContext?.("2d");
+  if (!drawing || typeof AudioContext !== "function") return;
+
+  let visualizerContext;
+  let analyser;
+  let source;
+  let connected = false;
+  let timer;
+  stopWaveform = () => {
+    window.clearInterval(timer);
+    if (connected) {
+      try { source.disconnect(analyser); } catch {}
+    }
+    visualizerContext?.close().catch(() => {});
+    drawing.clearRect(0, 0, canvas.width, canvas.height);
+  };
+  try {
+    // MP3 already has an input graph. For WebM open a separate, silent tap.
+    const context = audioContext ?? (visualizerContext = new AudioContext());
+    source = audioSource ?? context.createMediaStreamSource(stream);
+    analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    connected = true;
+    if (context.state === "suspended") context.resume().catch(() => {});
+
+    const samples = new Float32Array(analyser.fftSize);
+    const peaks = new Float32Array(54);
+    let next = 0;
+    const center = canvas.height / 2;
+    const pitch = canvas.width / peaks.length;
+    timer = window.setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      peaks[next] = Math.min(1, peak);
+      next = (next + 1) % peaks.length;
+
+      drawing.clearRect(0, 0, canvas.width, canvas.height);
+      drawing.strokeStyle = getComputedStyle(canvas).color;
+      drawing.lineWidth = pitch * 0.48;
+      drawing.lineCap = "round";
+      drawing.beginPath();
+      for (let index = 0; index < peaks.length; index += 1) {
+        const level = peaks[(next + index) % peaks.length];
+        const height = 1 + level ** 0.55 * (center - 7);
+        const x = pitch * (index + 0.5);
+        drawing.moveTo(x, center - height);
+        drawing.lineTo(x, center + height);
+      }
+      drawing.stroke();
+    }, 75);
+  } catch {
+    // The input display is optional and must not prevent a recording.
+    stopWaveform();
+    stopWaveform = null;
+  }
+}
+
 function releaseMicrophone() {
   if (mediaStream) {
     mediaStream.getTracks().forEach((track) => track.stop());
   }
   mediaStream = null;
+  stopWaveform?.();
+  stopWaveform = null;
   if (audioProcessor) {
     audioProcessor.onaudioprocess = null;
     audioProcessor.disconnect();
@@ -325,6 +411,7 @@ async function startRecording() {
     }
     setRecordingState("recording");
     startRecordingTimer();
+    startInputWaveform(mediaStream);
   } catch (error) {
     releaseMicrophone();
     mediaRecorder = null;
@@ -463,6 +550,11 @@ async function refreshRecordings() {
       item.className = "recording-item";
       item.classList.toggle("selected", file.name === selectedFileName);
 
+      const type = document.createElement("span");
+      type.className = "recording-type";
+      type.textContent = file.name.toLowerCase().endsWith(".mp3") ? "MP3" : "WEBM";
+      type.setAttribute("aria-hidden", "true");
+
       const info = document.createElement("div");
       info.className = "recording-info";
       const name = document.createElement("div");
@@ -486,7 +578,7 @@ async function refreshRecordings() {
       deleteButton.textContent = "削除";
       deleteButton.addEventListener("click", () => deleteRecording(file.name));
 
-      item.append(info, selectButton, deleteButton);
+      item.append(type, info, selectButton, deleteButton);
       elements.recordingsList.append(item);
     }
   } catch (error) {
@@ -504,6 +596,7 @@ function resetPlayer() {
   currentAudioUrl = null;
   selectedFileName = null;
   elements.selectedFile.textContent = "ファイルが選択されていません";
+  elements.selectedFile.title = "";
   elements.currentTime.textContent = "00:00";
   elements.duration.textContent = "00:00";
   elements.seekBar.value = "0";
@@ -524,6 +617,7 @@ async function selectRecording(fileName) {
     selectedFileName = fileName;
     elements.audioPlayer.src = currentAudioUrl;
     elements.selectedFile.textContent = fileName;
+    elements.selectedFile.title = fileName;
     elements.playButton.disabled = false;
     elements.pauseButton.disabled = false;
     elements.playerStopButton.disabled = false;
@@ -553,6 +647,8 @@ async function deleteRecording(fileName) {
   }
 }
 
+elements.nightDesign.addEventListener("click", () => setDesign("night"));
+elements.blueDesign.addEventListener("click", () => setDesign("blue"));
 elements.chooseFolderButton.addEventListener("click", chooseSaveFolder);
 elements.saveFormat.addEventListener("change", async () => {
   const previousFormat = defaultFormat;
@@ -598,6 +694,7 @@ elements.audioPlayer.addEventListener("ended", () => {
 });
 
 async function initialize() {
+  restoreDesign();
   setRecordingState("idle");
   if (!invoke) {
     showMessage("この画面はTauriアプリ内で実行してください。", true);

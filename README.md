@@ -1,6 +1,4 @@
 <p align="center">
-
-> 最新バージョン: 1.0.1（2026-10-31）。ローカルの未公開変更を反映し、ソースと配布物を揃えた同期リリースです。
   <img src="src-tauri/icons/128x128@2x.png" width="128" alt="Simple Voice Recorder icon">
 </p>
 
@@ -11,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.0.1-2563eb" alt="Version v1.0.1">
+  <img src="https://img.shields.io/badge/version-v1.0.2-2563eb" alt="Version v1.0.2">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?logo=windows11&logoColor=white" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/Tauri-2.x-24c8db?logo=tauri&logoColor=white" alt="Tauri 2.x">
   <img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT License">
@@ -27,7 +25,16 @@
 
 ## アプリ画面
 
-![Simple Voice Recorderのアプリ画面](docs/images/recoder.png)
+初期表示はナイトスタジオです。画面右上のボタンでブルースタジオに切り替えられます。
+
+![ナイトスタジオで録音中の画面](docs/images/night-studio.png)
+
+<details>
+<summary>ブルースタジオの画面</summary>
+
+![ブルースタジオで録音中の画面](docs/images/blue-studio.png)
+
+</details>
 
 ## 概要
 
@@ -35,15 +42,15 @@ Simple Voice Recorderは、TauriとHTML/CSS/JavaScriptで作られたWindows向�
 軽量ボイスレコーダーです。録音、保存、再生、削除をオフラインで行えます。
 常駐処理、スタートアップ登録、レジストリ利用は行いません。
 
-現在のバージョン: `1.0.1`
+現在のバージョン: `1.0.2`
 
 ## ダウンロード
 
 | 用途 | ファイル |
 | --- | --- |
-| 通常インストール（おすすめ） | [`Simple-Voice-Recorder-Setup-1.0.1.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Setup-1.0.1.exe) |
-| インストール不要 | [`Simple-Voice-Recorder-Portable-1.0.1.zip`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.1.zip) |
-| 単体ポータブルEXE | [`Simple-Voice-Recorder-Portable-1.0.1.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/latest/download/Simple-Voice-Recorder-Portable-1.0.1.exe) |
+| 通常インストール（おすすめ） | [`Simple-Voice-Recorder-Setup-1.0.2.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/download/v1.0.2/Simple-Voice-Recorder-Setup-1.0.2.exe) |
+| インストール不要 | [`Simple-Voice-Recorder-Portable-1.0.2.zip`](https://github.com/aki-sho/simple-voice-recorder/releases/download/v1.0.2/Simple-Voice-Recorder-Portable-1.0.2.zip) |
+| 単体ポータブルEXE | [`Simple-Voice-Recorder-Portable-1.0.2.exe`](https://github.com/aki-sho/simple-voice-recorder/releases/download/v1.0.2/Simple-Voice-Recorder-Portable-1.0.2.exe) |
 
 初めて使う場合はインストール版、USBメモリや任意のフォルダから使う場合は
 ポータブルZIPを選んでください。各ファイルのSHA-256はReleaseに添付しています。
@@ -51,7 +58,8 @@ Simple Voice Recorderは、TauriとHTML/CSS/JavaScriptで作られたWindows向�
 ## 主な機能
 
 - マイク録音の開始・停止
-- 録音状態と録音時間の表示
+- 録音状態、録音時間、マイク入力波形の表示
+- ナイトスタジオとブルースタジオの切り替えと設定保持
 - 録音中の開始ボタン無効化、待機中の停止ボタン無効化
 - 録音ファイルの保存先フォルダ選択と設定保持
 - 既定の保存形式の選択と設定保持
@@ -195,25 +203,25 @@ npm run verify:release
 
 ```text
 dist\
-├─ Simple-Voice-Recorder-Setup-1.0.1.exe
-├─ Simple-Voice-Recorder-Setup-1.0.1.exe.sha256
-├─ Simple-Voice-Recorder-Portable-1.0.1.exe
-├─ Simple-Voice-Recorder-Portable-1.0.1.exe.sha256
-├─ Simple-Voice-Recorder-Portable-1.0.1.zip
-└─ Simple-Voice-Recorder-Portable-1.0.1.zip.sha256
+├─ Simple-Voice-Recorder-Setup-1.0.2.exe
+├─ Simple-Voice-Recorder-Setup-1.0.2.exe.sha256
+├─ Simple-Voice-Recorder-Portable-1.0.2.exe
+├─ Simple-Voice-Recorder-Portable-1.0.2.exe.sha256
+├─ Simple-Voice-Recorder-Portable-1.0.2.zip
+└─ Simple-Voice-Recorder-Portable-1.0.2.zip.sha256
 ```
 
 ポータブルZIPの内容:
 
 ```text
-Simple-Voice-Recorder-Portable-1.0.0\
-├─ Simple-Voice-Recorder-Portable-1.0.1.exe
+Simple-Voice-Recorder-Portable-1.0.2\
+├─ Simple-Voice-Recorder-Portable-1.0.2.exe
 └─ README.txt
 ```
 
 配布ファイルはGitリポジトリへコミットせず、GitHub Releaseへ添付します。
-Releaseタグは`v1.0.0`です。リリース本文は
-[`RELEASE_NOTES_v1.0.0.md`](RELEASE_NOTES_v1.0.0.md)を使用できます。
+Releaseタグは`v1.0.2`です。リリース本文は
+[`RELEASE_NOTES_v1.0.2.md`](RELEASE_NOTES_v1.0.2.md)を使用できます。
 
 ## 注意点
 
@@ -237,4 +245,4 @@ MP3エンコードには`lamejs` 1.2.1（LGPL-3.0）を使用しています。
 
 Project: https://github.com/aki-sho/simple-voice-recorder
 
-Release tag: `v1.0.0`
+Release tag: `v1.0.2`
