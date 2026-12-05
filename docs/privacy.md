@@ -1,8 +1,8 @@
-# Simple Voice Recorder プライバシーポリシー / Privacy Policy
+# Nexa Simple Recorder プライバシーポリシー / Privacy Policy
 
-Simple Voice Recorder は、七海エイジが提供する、Windows 向けの録音・再生アプリです。
+Nexa Simple Recorder（旧称 Simple Voice Recorder）は、七海エイジが提供する、Windows 向けの録音・再生アプリです。
 
-Simple Voice Recorder is a Windows app for recording and playing audio, provided by 七海エイジ.
+Nexa Simple Recorder (formerly Simple Voice Recorder) is a Windows app for recording and playing audio, provided by 七海エイジ.
 
 ## 取り扱う情報 / Information handled
 
