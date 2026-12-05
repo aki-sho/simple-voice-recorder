@@ -4,9 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <title>Simple Voice Recorder</title>
+    <title>Nexa Simple Recorder</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="vendor/lame.min.js"></script>
     <script type="module" src="app.js" defer></script>
   </head>
   <body>
@@ -14,43 +13,50 @@
       <header class="app-header">
         <div class="brand">
           <img src="app-icon.png" width="36" height="36" alt="" />
-          <h1>Simple Voice Recorder</h1>
+          <h1>Nexa Simple Recorder</h1>
         </div>
-        <div class="design-selector" role="group" aria-label="画面デザイン">
-          <button id="design-night" type="button" aria-pressed="true">ナイトスタジオ</button>
-          <button id="design-blue" type="button" aria-pressed="false">ブルースタジオ</button>
+        <div class="design-selector" role="group" aria-label="画面デザイン" data-en-aria="Studio theme">
+          <button id="design-night" type="button" aria-pressed="true" data-en="Night Studio">ナイトスタジオ</button>
+          <button id="design-blue" type="button" aria-pressed="false" data-en="Blue Studio">ブルースタジオ</button>
         </div>
+        <label class="language-setting">
+          <span class="visually-hidden" data-en="Language">言語</span>
+          <select id="language" aria-label="言語" data-en-aria="Language">
+            <option value="ja" lang="ja">日本語</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
       </header>
 
       <div class="studio-grid">
         <section class="panel recorder-panel" aria-labelledby="recorder-title">
           <div class="recorder-heading">
             <div>
-              <h2 id="recorder-title">録音</h2>
+              <h2 id="recorder-title" data-en="Record">録音</h2>
               <div class="recording-state" role="status">
                 <span class="state-dot" aria-hidden="true"></span>
-                <span id="recording-status">待機中</span>
+                <span id="recording-status" data-en="Ready">待機中</span>
               </div>
             </div>
           </div>
-          <p id="recording-time" class="recording-time" aria-label="録音時間">00:00</p>
-          <div class="waveform" role="img" aria-label="録音中のマイク入力波形">
-            <span class="waveform-label" aria-hidden="true">マイク入力</span>
+          <p id="recording-time" class="recording-time" aria-label="録音時間" data-en-aria="Recording time">00:00</p>
+          <div class="waveform" role="img" aria-label="録音中のマイク入力波形" data-en-aria="Live microphone waveform">
+            <span class="waveform-label" aria-hidden="true" data-en="Microphone input">マイク入力</span>
             <canvas id="recording-waveform" width="900" height="128" aria-hidden="true"></canvas>
           </div>
           <div class="button-row capture-buttons">
             <button id="start-button" class="button record-button" type="button">
-              <span class="record-symbol" aria-hidden="true"></span>録音開始
+              <span class="record-symbol" aria-hidden="true"></span><span data-en="Start recording">録音開始</span>
             </button>
             <button id="stop-button" class="button stop-button" type="button" disabled>
-              <span class="stop-symbol" aria-hidden="true"></span>録音停止
+              <span class="stop-symbol" aria-hidden="true"></span><span data-en="Stop recording">録音停止</span>
             </button>
           </div>
           <div id="pending-actions" class="pending-actions" hidden>
-            <p class="hint">未保存の録音を保持しています。保存先を変更して再保存できます。</p>
+            <p class="hint" data-en="An unsaved recording is available. You can choose a different folder and try saving again.">未保存の録音を保持しています。保存先を変更して再保存できます。</p>
             <div class="button-row">
-              <button id="retry-save-button" class="button primary" type="button">再保存</button>
-              <button id="discard-button" class="button secondary" type="button">録音を破棄</button>
+              <button id="retry-save-button" class="button primary" type="button" data-en="Save recording">再保存</button>
+              <button id="discard-button" class="button secondary" type="button" data-en="Discard recording">録音を破棄</button>
             </div>
           </div>
           <p id="format-hint" class="hint">録音停止後、WebM形式で自動保存されます。</p>
@@ -59,44 +65,44 @@
 
         <section class="panel recordings-panel" aria-labelledby="recordings-title">
           <div class="section-heading compact">
-            <h2 id="recordings-title">保存済み録音</h2>
-            <button id="refresh-button" class="button text-button" type="button">一覧を更新</button>
+            <h2 id="recordings-title" data-en="Recordings">保存済み録音</h2>
+            <button id="refresh-button" class="button text-button" type="button" data-en="Refresh list">一覧を更新</button>
           </div>
-          <div id="recordings-empty" class="empty-state">保存済みの録音はありません。</div>
-          <ul id="recordings-list" class="recordings-list" aria-label="保存済み録音ファイル"></ul>
+          <div id="recordings-empty" class="empty-state" data-en="No recordings saved.">保存済みの録音はありません。</div>
+          <ul id="recordings-list" class="recordings-list" aria-label="保存済み録音ファイル" data-en-aria="Saved recording files"></ul>
         </section>
 
         <section class="panel player-panel" aria-labelledby="player-title">
           <div class="player-heading">
             <span class="audio-mark" aria-hidden="true"></span>
             <div>
-              <h2 id="player-title">再生</h2>
+              <h2 id="player-title" data-en="Playback">再生</h2>
               <p id="selected-file" class="selected-file">ファイルが選択されていません</p>
             </div>
           </div>
           <audio id="audio-player" preload="metadata"></audio>
           <div class="player-progress">
             <span id="current-time">00:00</span>
-            <input id="seek-bar" type="range" min="0" max="100" value="0" aria-label="再生位置" disabled />
+            <input id="seek-bar" type="range" min="0" max="100" value="0" aria-label="再生位置" data-en-aria="Playback position" disabled />
             <span id="duration">00:00</span>
           </div>
           <div class="button-row player-buttons">
-            <button id="play-button" class="button primary" type="button" disabled>再生</button>
-            <button id="pause-button" class="button secondary" type="button" disabled>一時停止</button>
-            <button id="player-stop-button" class="button secondary" type="button" disabled>停止</button>
+            <button id="play-button" class="button primary" type="button" disabled data-en="Play">再生</button>
+            <button id="pause-button" class="button secondary" type="button" disabled data-en="Pause">一時停止</button>
+            <button id="player-stop-button" class="button secondary" type="button" disabled data-en="Stop">停止</button>
           </div>
         </section>
 
         <section class="panel destination-panel" aria-labelledby="destination-title">
           <div class="destination-folder">
             <div>
-              <h2 id="destination-title">保存先フォルダ</h2>
-              <p id="folder-path" class="folder-path">未設定</p>
+              <h2 id="destination-title" data-en="Save folder">保存先フォルダ</h2>
+              <p id="folder-path" class="folder-path" data-en="Not selected">未設定</p>
             </div>
-            <button id="choose-folder-button" class="button secondary" type="button">保存先を選択</button>
+            <button id="choose-folder-button" class="button secondary" type="button" data-en="Choose folder">保存先を選択</button>
           </div>
           <label class="format-setting" for="save-format">
-            <span>既定の保存形式</span>
+            <span data-en="Default format">既定の保存形式</span>
             <select id="save-format">
               <option value="webm">WebM</option>
               <option value="mp3">MP3</option>
@@ -104,6 +110,7 @@
           </label>
         </section>
       </div>
+      <footer><button id="export-legal" class="button text-button" type="button" data-en="Save license documents">ライセンス文書を保存</button></footer>
     </main>
   </body>
 </html>

@@ -1,11 +1,11 @@
 {
-  "name": "simple-voice-recorder",
-  "displayName": "Simple Voice Recorder",
-  "artifactName": "Simple-Voice-Recorder",
-  "version": "1.0.2",
+  "name": "nexa-simple-recorder",
+  "displayName": "Nexa Simple Recorder",
+  "artifactName": "Nexa-Simple-Recorder",
+  "version": "1.0.3",
   "private": true,
   "description": "A lightweight portable voice recorder for Windows built with Tauri.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/aki-sho/simple-voice-recorder.git"
@@ -17,13 +17,11 @@
     "build": "tauri build",
     "portable:dev": "cargo run --manifest-path src-tauri/Cargo.toml --features portable",
     "portable:build": "cargo build --manifest-path src-tauri/Cargo.toml --release --features portable",
-    "release:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1",
-    "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1"
+    "release:windows": "pwsh -NoProfile -File scripts/build-release.ps1",
+    "verify:release": "pwsh -NoProfile -File scripts/verify-release.ps1",
+    "lint": "node --check src/app.js && node --check src/recording.js && node --check src/mp3-capture.js && node --check src/pcm-worklet.js && node --check src/playback.js && node --check src/waveform.js"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.11.2"
-  },
-  "dependencies": {
-    "lamejs": "^1.2.1"
+    "@tauri-apps/cli": "2.13.0"
   }
 }

@@ -1,28 +1,39 @@
 [package]
-name = "simple-voice-recorder"
-version = "1.0.2"
-description = "A lightweight portable voice recorder for Windows"
+name = "nexa-simple-recorder"
+version = "1.0.3"
+description = "Nexa Simple Recorder, a lightweight portable voice recorder for Windows"
 authors = ["aki-sho"]
 edition = "2021"
-license = "MIT"
+publish = false
+rust-version = "1.92"
+license-file = "../LICENSE"
 repository = "https://github.com/aki-sho/simple-voice-recorder"
 
 [features]
 portable = []
+store-data = []
 
 [lib]
 name = "simple_voice_recorder_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "simple-voice-recorder"
+path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13.0", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rfd = "0.17.2"
 tempfile = "3.27"
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_DirectShow", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
 
 [profile.release]
 panic = "abort"

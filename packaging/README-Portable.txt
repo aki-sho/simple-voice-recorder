@@ -1,4 +1,4 @@
-Simple Voice Recorder Portable {{VERSION}}
+Nexa Simple Recorder Portable {{VERSION}}
 ==========================================
 
 起動方法
@@ -47,7 +47,10 @@ WebView2 Runtimeについて
 第三者ライブラリ
 ----------------
 MP3エンコードにlamejs（LGPL-3.0）を使用しています。
-詳細はプロジェクトのTHIRD_PARTY_NOTICES.mdを参照してください。
+概要は同梱の THIRD_PARTY_NOTICES.md と EULA.txt を参照してください。
+ライセンス全文、対応ソース、エンコーダー差し替え手順は EXE に内蔵しています。
+アプリの「ライセンス文書を保存」からライセンス ZIP を取り出せます。
+同じライセンス ZIP は配布ファイルとしても提供されます。
 
-Simple Voice Recorder
+Nexa Simple Recorder
 https://github.com/aki-sho/simple-voice-recorder

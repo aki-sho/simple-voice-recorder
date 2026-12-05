@@ -1,0 +1,49 @@
+Nexa Simple Recorder End User License Agreement (v1.0.3 and later)
+
+Copyright (c) 2026 aki-sho. The developer retains ownership of the application
+code and materials the developer owns. An authorized copy is licensed for
+personal, corporate and business use. You may install and run it and make the
+copies reasonably necessary for installation and your own backup. If an
+authorized distribution charges a fee, the applicable purchase terms govern
+that transaction. No rights in your recordings are granted to the developer.
+
+Except as expressly permitted by applicable law, applicable third-party
+licenses, or the developer's written permission, you may not modify, copy,
+repost, redistribute, sublicense, sell, reverse engineer, decompile or
+disassemble the application. Derivative development requires the developer's
+written permission. The applicable third-party licenses govern those components
+and preserve the rights they grant to you. The license archive identifies each
+component and provides applicable source locations.
+
+For a copy acquired through Microsoft Store, you also receive the download,
+streaming where applicable, and usage rights required by the Microsoft Store
+Usage Rules. Those rights apply if these terms would otherwise restrict them.
+
+To the extent permitted by applicable law, the software is provided as is,
+without express or implied warranties, including merchantability, fitness for
+a particular purpose and non-infringement. To the extent permitted by law, the
+developer is not liable for indirect or consequential loss, including loss of
+recordings. Mandatory consumer rights and liabilities remain in effect.
+Previously distributed MIT-licensed copies retain the original MIT grant.
+
+日本語
+
+開発者 aki-sho は、自身が権利を有するアプリ本体のコードと素材の著作権を保持します。
+本契約は v1.0.3 以降の正規に取得したコピーに適用します。個人・法人・業務での使用、
+インストール、および自己利用のバックアップに合理的に必要な範囲の複製を許諾します。
+有償提供には購入時の条件も適用します。利用者の録音に対する権利は取得しません。
+
+法令、適用される第三者ライセンス、または開発者の書面による許可で認められる場合を除き、
+改変、複製、転載、再配布、再許諾、販売、リバースエンジニアリング、逆コンパイルおよび
+逆アセンブルを禁止します。二次開発には書面での許可が必要です。第三者コンポーネントには
+各ライセンスが適用され、各ライセンスで認められる権利は引き続き有効です。同梱文書で
+各コンポーネントと、必要に応じて対応ソースの入手先を確認できます。
+
+Microsoft Store から取得したコピーには、Microsoft Store の使用規則が定める
+ダウンロード、該当する場合のストリーミング、および使用の権利も適用されます。
+本契約の条項がこれらの権利を制限する場合は、その権利が適用されます。
+
+法令で認められる範囲で、本ソフトウェアは現状のまま提供され、商品性、特定目的適合性、
+権利非侵害を含む明示・黙示の保証はありません。法令で認められる範囲で、開発者は
+録音の消失を含む間接・結果損害に責任を負いません。強行法規上の消費者の権利と
+責任には影響しません。既に MIT ライセンスで提供済みのコピーの利用許諾は継続します。

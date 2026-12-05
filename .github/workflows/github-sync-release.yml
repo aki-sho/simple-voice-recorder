@@ -1,47 +1,113 @@
-name: GitHub sync verification
+name: Windows verification and packaging
+
 on:
+  push:
+  pull_request:
   workflow_dispatch:
+    inputs:
+      distribution:
+        type: choice
+        description: Additional artifacts to build
+        options: [test, store, ov]
+        default: test
+
 permissions:
   contents: read
+
 jobs:
-  verify-and-package:
+  validate:
     runs-on: windows-latest
-    timeout-minutes: 75
-    env:
-      CARGO_BUILD_JOBS: 2
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: rustup default stable
-      - name: Verify and package
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run lint
+      - name: Exercise capture and layout without a desktop window
+        run: node tests/windows-headless.cjs
+      - run: rustup show
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --all-features
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings
+      - name: Audit all locked dependencies
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          & 'npm.cmd' 'test'
-          if ($LASTEXITCODE -ne 0) { throw 'Verification or packaging step failed' }
-          & 'cargo' 'test' '--manifest-path' 'src-tauri/Cargo.toml' '--locked'
-          if ($LASTEXITCODE -ne 0) { throw 'Verification or packaging step failed' }
-          & 'npm.cmd' 'run' 'release:windows'
-          if ($LASTEXITCODE -ne 0) { throw 'Verification or packaging step failed' }
-          & 'npm.cmd' 'run' 'verify:release'
-          if ($LASTEXITCODE -ne 0) { throw 'Verification or packaging step failed' }
-          $out = 'github-sync-distribution'
-          New-Item -ItemType Directory -Path $out -Force | Out-Null
-          foreach ($dir in @('dist','dist-unsigned')) { if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '\.(exe|zip|sha256|cer|txt)$' } | Copy-Item -Destination $out } }
-          $binaries = @(Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Extension -in @('.exe','.zip') })
-          if ($binaries.Count -eq 0) { throw 'No distribution binaries were produced' }
-          foreach ($file in $binaries) { $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); [IO.File]::WriteAllText(($file.FullName+'.sha256'), $hash+'  '+$file.Name+[Environment]::NewLine, [Text.Encoding]::ASCII) }
-          $items = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object { @{name=$_.Name;size=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()} })
-          $version = (Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version
-          @{app='voice_recorder';version=$version;commit=$env:GITHUB_SHA;repository=$env:GITHUB_REPOSITORY;run=$env:GITHUB_RUN_ID;files=$items} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'release-build.json') -Encoding utf8
-      - name: Upload verified distribution
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          npm audit --audit-level=low
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo install cargo-audit --version 0.23.0 --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo audit --file src-tauri/Cargo.lock
+      - name: Collect and verify licenses, then build and verify unsigned packages
+        shell: pwsh
+        run: |
+          cargo install cargo-about --version 0.9.3 --features cli --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/build-release.ps1 -TestMsix -OutputDirectory dist-unsigned/ci
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: github-sync-distribution
-          path: github-sync-distribution/
+          name: unsigned-test-x64
+          path: dist-unsigned/ci/
           if-no-files-found: error
           retention-days: 14
+
+  store:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.distribution == 'store' && github.ref == 'refs/heads/main'
+    environment: store-packaging
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SVR_MSIX_IDENTITY: ${{ vars.SVR_MSIX_IDENTITY }}
+      SVR_MSIX_PUBLISHER: ${{ vars.SVR_MSIX_PUBLISHER }}
+      SVR_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.SVR_MSIX_PUBLISHER_DISPLAY_NAME }}
+      SVR_PRIVACY_CONTACT: ${{ vars.SVR_PRIVACY_CONTACT }}
+      SVR_PRIVACY_POLICY_URL: ${{ vars.SVR_PRIVACY_POLICY_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: cargo install cargo-about --version 0.9.3 --features cli --locked
+      - run: ./scripts/build-release.ps1 -StoreMsix -OutputDirectory dist/store
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-store-submission-x64
+          path: dist/store/
+          if-no-files-found: error
+
+  ov:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.distribution == 'ov' && github.ref == 'refs/heads/main'
+    environment: windows-ov-signing
+    runs-on: [self-hosted, Windows, X64, svr-ov-signing]
+    timeout-minutes: 60
+    env:
+      SVR_SIGNING_THUMBPRINT: ${{ vars.SVR_SIGNING_THUMBPRINT }}
+      SVR_TIMESTAMP_URL: ${{ vars.SVR_TIMESTAMP_URL }}
+      SVR_PRIVACY_CONTACT: ${{ vars.SVR_PRIVACY_CONTACT }}
+      SVR_PRIVACY_POLICY_URL: ${{ vars.SVR_PRIVACY_POLICY_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: cargo install cargo-about --version 0.9.3 --features cli --locked
+      - run: ./scripts/build-release.ps1 -Mode OV -OutputDirectory dist/ov
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ov-signed-distribution-x64
+          path: dist/ov/
+          if-no-files-found: error

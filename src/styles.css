@@ -374,6 +374,7 @@ button:disabled, select:disabled { opacity: .5; }
 
 .recordings-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   padding: 0;
   margin: 0;
@@ -445,11 +446,16 @@ button:disabled, select:disabled { opacity: .5; }
 }
 
 .item-button {
+  flex: 0 0 auto;
   min-height: 30px;
   padding: 4px 8px;
 }
 
 .item-button.delete { color: var(--danger-text); }
+
+.recordings-list .item-button:focus-visible {
+  outline-offset: -3px;
+}
 
 .empty-state {
   padding: 25px 12px;
@@ -556,4 +562,36 @@ button:disabled, select:disabled { opacity: .5; }
     margin-top: 10px;
     padding-left: 0;
   }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:where(button, select, input):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.language-setting select {
+  min-height: 34px;
+  color: var(--text);
+  background: var(--inner);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.app-header, .destination-folder, .button-row {
+  flex-wrap: wrap;
+}
+
+footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
 }

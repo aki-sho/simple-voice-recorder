@@ -1,7 +1,27 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the main window",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Local recorder window permissions",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-settings",
+    "allow-recover-recording",
+    "allow-set-default-format",
+    "allow-choose-save-folder",
+    "allow-begin-recording",
+    "allow-append-recording",
+    "allow-seal-recording",
+    "allow-save-recording",
+    "allow-discard-recording",
+    "allow-list-recordings",
+    "allow-open-recording",
+    "allow-close-recording",
+    "allow-delete-recording",
+    "allow-close-app",
+    "allow-export-legal"
+  ]
 }
